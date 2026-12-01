@@ -17,7 +17,7 @@ This document formalizes the four theoretical pillars governing the Vesper Core 
 Modern hybrid mobile environments (React Native, Flutter) optimize multi-platform development but introduce structural security vulnerabilities:
 * **Heap Scraping:** Managed runtimes (Hermes, V8) utilize garbage collection cycles that leave sensitive credit card objects accessible in memory for indeterminate periods, susceptible to runtime instrumentation (Frida, Xposed - Sutter et al., 2024).
 * **The "False Choice" in Industry:**
-  * *Fail-Closed Abortive Model (Stripe Terminal):* Immediately cancels in-flight transactions upon any cellular socket disconnect, shifting the cost of network instability ($5,600 USD/min downtime) to the merchant and violating DORA resilience mandates.
+  * *Fail-Closed Abortive Model (Stripe Terminal):* Immediately cancels in-flight transactions upon any cellular socket disconnect, shifting the commercial cost of network instability and transaction abandonment to the merchant and undermining DORA resilience mandates.
   * *Secondary Flash Store-and-Forward (Square, Clover):* Persists unsubmitted cardholder data to local NAND Flash storage, directly violating **PCI-DSS v4.0 Requirement 3.2**.
 
 ```text
@@ -64,7 +64,7 @@ graph TD
 To guarantee zero exposure under forensic analysis, no transactional data ever touches secondary storage. Furthermore, pages allocated within native C++ DRAM are locked using `mlock(2)` (Linux/Android/iOS) or `VirtualLock` (Windows) to prevent kernel virtual memory subsystems from paging buffers into swap or compressed zRAM.
 
 ### 3.2. Active Byte-Level Zeroization (Philippe et al., 2023)
-Standard memory deallocations and compiler optimizations (`-O2`, `-O3`) legally discard conventional `memset()` calls via Dead Store Elimination (DSE) if the buffer is destroyed immediately after. Vesper mitigates DSE by enforcing:
+Standard memory deallocations and compiler optimizations (`-O2`, `-O3`) can legally discard conventional `memset()` calls via Dead Store Elimination (DSE) if the buffer is destroyed immediately after. Vesper mitigates DSE by enforcing:
 1. Standard C11 `memset_s(3)` (Annex K).
 2. Inline assembly memory barriers: `__asm__ __volatile__("" : : "r"(ptr) : "memory");`.
 3. Volatile-pointer iteration fallback ensuring physical overwrite with `0x00`.
@@ -84,17 +84,17 @@ Network reconnections produce out-of-order retransmissions. Vesper mitigates dup
 
 ## 4. Continuity Metrics & Regulatory Traceability
 
-Under **ISO 22301:2019** and the **Digital Operational Resilience Act (DORA)**, Vesper establishes quantitative resilience boundaries:
-* **Recovery Point Objective (RPO = 0 s):** In-flight requests interrupted by transport disconnects are captured atomically into volatile RAM before socket teardown.
-* **Recovery Time Objective (RTO < 100 ms):** Direct memory transition into C++ Nitro buffers occurs imperceptibly without blocking UI threads.
-* **Maximum Tolerable Period of Disruption (MTPD = 15 min / 900 s):** Calibrated to cover 99% of commercial cellular outages ($P_{99} = 13\text{ min}$). Upon timer expiration, memory buffers are actively wiped (`Active Zeroization`), converting prolonged outages into secure timeouts.
+Under **ISO 22301:2019** and the **Digital Operational Resilience Act (DORA)**, Vesper establishes architectural resilience targets:
+* **Recovery Point Objective (RPO = 0 s):** In-flight requests interrupted by transport disconnects are captured atomically into volatile RAM before socket teardown within the TTL window.
+* **Recovery Time Objective (RTO < 100 ms):** Design target so direct memory transition into C++ Nitro buffers occurs imperceptibly without blocking UI threads.
+* **Maximum Tolerable Period of Disruption (MTPD = 15 min / 900 s):** Bounded operational window designed to cover transient cellular micro-outages and Wi-Fi/cellular handovers without permitting indefinite memory retention. Upon timer expiration, memory buffers are actively wiped (`Active Zeroization`), converting prolonged outages into secure timeouts.
 
 ### Regulatory Compliance Mapping
 
 | Regulatory Standard | Mandate Description | Vesper Compliance Mechanism |
 | :--- | :--- | :--- |
-| **DORA (EU 2022/2554, Arts. 6–12)** | Operational continuity in critical financial payment channels. | Volatile C++ RAM sequestration ($\text{RPO} = 0\text{ s}$, $\text{RTO} < 100\text{ ms}$). |
+| **DORA (EU 2022/2554, Arts. 6–12)** | Operational continuity in critical financial payment channels. | Volatile C++ RAM sequestration ($\text{RPO} = 0\text{ s}$, $\text{RTO} < 100\text{ ms}$ targets). |
 | **PCI-DSS v4.0 (Req. 3.2)** | Absolute prohibition of SAD retention post-authorization. | Zero-Disk policy; Flash I/O blocked; physical wiping via `memset_s`. |
 | **PCI-DSS v4.0 (Req. 3.4)** | Cryptographic protection of cardholder account numbers (PAN). | In-memory AES-256-GCM encryption anchored to hardware enclaves. |
 | **CNBV Circular Única de Bancos** | Integrity and non-repudiation in mobile banking and mPOS terminals. | Hash-chained transaction blocks ($H_n$) and asymmetric DPoP proofs. |
-| **Ley Fintech (México, Arts. 54 & 56)** | Technological contingency plans and automated deduplication controls. | Redis atomic `SET NX EX 900` idempotency locks eliminating 100% of double charges. |
+| **Ley Fintech (México, Arts. 54 & 56)** | Technological contingency plans and automated deduplication controls. | Redis atomic `SET NX EX 900` idempotency locks preventing duplicate settlement. |

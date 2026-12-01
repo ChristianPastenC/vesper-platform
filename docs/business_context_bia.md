@@ -44,22 +44,22 @@ Occurs when an edge device experiences a signal drop on a trusted carrier networ
 
 ---
 
-## 3. Financial Impact Assessment
+## 3. Business Impact Assessment
 
-Systemic failures driven by session expulsion translate directly into compounding financial loss vectors across enterprise ecosystems:
+Systemic failures driven by session eviction translate directly into compounding operational and financial risk vectors across enterprise ecosystems:
 
 ### 3.1. Transaction Abandonment Rate (TAR) Escalation
-In high-velocity transactional systems, forcing a user to re-authenticate mid-operation due to an infrastructure flicker causes an immediate drop-off in completion rates. In an operational model of 150,000 daily transactions with an average ticket of \.00 MXN, where 25% operates in unstable connectivity (logistics, basements, mass events):
-* **Direct Revenue Loss:** An average drop rate of 21.2% (18.4% logistics to 23.8% mass events) represents 7,950 aborted transactions/day (\,577,500 MXN in uncollected gross volume daily).
-* **Net Revenue Impact:** At a 2.1% Merchant Discount Rate (MDR) fee, the acquiring processor incurs a permanent loss of **\.25 million MXN monthly** in net direct revenues.
+In high-velocity transactional systems, forcing a user to re-authenticate or restart checkout mid-operation due to an infrastructure flicker degrades completion rates across unstable connectivity environments (logistics, basements, mass events):
+* **Direct Revenue Exposure:** Interrupted checkouts result in uncollected gross transaction volume and lost Merchant Discount Rate (MDR) fees.
+* **Merchant Attrition:** Repeated terminal failures during field operations erode merchant trust and accelerate churn.
 
 ### 3.2. Contractual SLA Non-Compliance Penalties
-For business-to-business field service delivery, point-of-sale terminal infrastructure (mPOS), and distribution logistics networks, system availability is tied to rigid Service Level Agreements (SLAs). Intermittent transaction drops that prevent inventory scanning, proof-of-delivery processing, or real-time cargo releases translate directly into liquidated damages, merchant acquirer fines, and structural non-compliance fees.
+For business-to-business field service delivery, point-of-sale terminal infrastructure (mPOS), and distribution logistics networks, system availability is tied to Service Level Agreements (SLAs). Intermittent transaction drops that prevent inventory scanning, proof-of-delivery processing, or real-time cargo releases expose operators to liquidated damages, acquirer penalties, and contractual non-compliance fees.
 
 ### 3.3. Duplicate Settlement and Reconciliation Overhead
-When an infrastructure dropout occurs precisely in the temporal window between payload authorization and response package parsing, standard application states collapse. Without deterministic atomic deduplication, reattempts trigger:
-* **Double-Charge Incongruence (4.7% Collision Rate):** Empirical data demonstrates that blind network reattempts generate a 4.7% collision rate, resulting in formal customer disputes before consumer protection agencies (CONDUSEF).
-* **Administrative Dispute Costs:** Processing chargebacks and manual reconciliations incurs between \ and \ MXN per dispute, drastically eroding margins and accelerating merchant churn. Vesper eliminates 100% of these collisions via synchronized atomic idempotency locks in Redis (Wang et al., 2023).
+When an infrastructure dropout occurs precisely in the temporal window between payload authorization and response package parsing, standard application states collapse. Without deterministic atomic deduplication, uncoordinated reattempts trigger:
+* **Double-Charge Incongruence:** Blind network reattempts can generate duplicate settlement attempts, resulting in formal customer disputes before consumer protection agencies (e.g., CONDUSEF).
+* **Administrative Dispute Costs:** Processing chargebacks and manual reconciliations imposes significant operational overhead per dispute, eroding margins and accelerating merchant churn. Vesper mitigates these collisions via synchronized atomic idempotency locks in Redis (`SET NX EX 900`).
 
 ---
 
@@ -108,10 +108,10 @@ In strict accordance with **ISO 22301:2019 (Clause 8.2.2)** and the **Digital Op
 | **`vesper-ingestion` API** (Go Chi Server) | Binary XOR-Encrypted Telemetry Intake & Ingestion | **Tier 2** | **<= 30 minutes** | **<= 5 minutes** (Local cache buffer) | **4 hours** | 17-byte binary payload reception and SQLite/OTel forwarding |
 | **`vesper-console` Portal** (Astro / React) | Tenant Management & Real-Time Security Metrics UI | **Tier 3** | **<= 4 hours** | **<= 1 hour** | **24 hours** | Read-only access to cached security metrics and API key listings |
 
-### Metric Rationale & Mathematical Constraints:
-* **RPO = 0 Seconds (Zero Data Loss at the Edge):** Because financial transactions, inventory releases, or authorization payloads cannot tolerate arbitrary drops, any in-flight request caught by transport interruption must be captured atomically into native C++ volatile RAM (`std::vector<uint8_t>`) linked via chained SHA-256 blocks before socket destruction.
-* **RTO < 100 ms (Sub-Second Sequestration):** Handled via Nitro Modules JSI direct memory binding, ensuring the transition from failed HTTP attempt to native RAM enqueueing occurs before the operating system's garbage collector or thread scheduler intervenes.
-* **MTPD Bounded by Deterministic TTL (900,000 ms / 15 minutes):** Based on empirical telecommunications fading models and mobile network outage distributions (ITU-T / GSMA benchmarks), over 94% of temporary urban RF disruptions resolve in under 7 minutes, with the 99th percentile ($P_{99}$) bounded at 13 minutes ($\le 15\text{ min}$). To prevent malicious long-term memory accumulation and comply with strict data-at-rest policies, if network recovery fails to materialize within 900 seconds, active byte-level zeroization purges the buffer, converting an operational outage into a clean, auditable timeout.
+### Metric Rationale & Architectural Constraints:
+* **RPO = 0 Seconds (Design Target for Zero Data Loss at the Edge):** Because financial transactions, inventory releases, or authorization payloads should not be silently dropped during transient disconnects, in-flight requests caught by transport interruption are captured atomically into native C++ volatile RAM (`std::vector<uint8_t>`) linked via chained SHA-256 blocks before socket destruction (bounded by the TTL window).
+* **RTO < 100 ms (Design Target for Sub-Second Sequestration):** Handled via Nitro Modules JSI direct memory binding so the transition from failed HTTP attempt to native RAM enqueueing occurs without blocking the UI thread.
+* **MTPD Bounded by Deterministic TTL (900,000 ms / 15 minutes):** Configured as a strict operational upper bound to bridge temporary urban RF disruptions and Wi-Fi/cellular handovers without permitting indefinite memory accumulation. In compliance with strict data-at-rest policies, if network recovery fails to materialize within 900 seconds, active byte-level zeroization purges the buffer, converting an extended outage into a clean, auditable timeout.
 
 ---
 

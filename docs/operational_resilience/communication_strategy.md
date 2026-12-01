@@ -33,7 +33,7 @@ The following RACI (Responsible, Accountable, Consulted, Informed) matrix design
 | **Platform Architect** | Consulted | Accountable | Accountable | Accountable |
 | **Acquiring Bank** | Informed | Informed | Informed | Consulted |
 | **Impacted Merchant** | Informed | Informed | Informed | Informed |
-| **Regulator (e.g., CNBV/FCA)** | - | - | - | Informed (if > $50k) |
+| **Regulator (e.g., CNBV/FCA)** | - | - | - | Informed (if material threshold exceeded) |
 
 **Definitions:**
 - **Responsible:** Executes the communication and runs the operational runbook.
@@ -57,7 +57,7 @@ sequenceDiagram
     participant Acquirer as Acquiring Gateway
     participant CISO as Vesper CISO
 
-    Note over VesperNOC,VesperAPI: Incident: 15% of Edge Terminals fail to sync (T-0)
+    Note over VesperNOC,VesperAPI: Incident: Subset of Edge Terminals fail to sync (T-0)
     VesperAPI-->>VesperNOC: Alert: Telemetry Silence > 30m
     VesperNOC->>Acquirer: Initial Notification (T+4h): Delay in Batch Settlement
     Acquirer-->>VesperNOC: Ack: Awaiting Technical Assessment

@@ -26,7 +26,7 @@ To counter this, `@vesper-core/ghost-ledger` leverages the React Native JSI (Jav
 
 * **The JSI Memory Boundary**: Once a payload enters the C++ queue, no references are kept in the JavaScript heap. The C++ engine takes absolute ownership of the memory pointer.
 * **Deterministic Destruction**: When a transaction payload successfully synchronizes with the backend, or when its deterministic Time-To-Live (TTL) expires, the native C++ engine executes an active memory wipe.
-* **Defeating Compiler Dead Store Elimination (DSE)**: Modern C++ compilers (Clang, GCC, MSVC) aggressively optimize code. As demonstrated by Philippe et al. (2023) in *GnuZero*, standard `memset()` or `std::fill()` calls are silently eliminated in over 64.0% of compiled cryptographic binaries at `-O2` and `-O3`. 
+* **Defeating Compiler Dead Store Elimination (DSE)**: Modern C++ compilers (Clang, GCC, MSVC) aggressively optimize code. As documented by Philippe et al. (2023) in *GnuZero*, optimizing compilers can silently eliminate standard `memset()` or `std::fill()` calls at `-O2` and `-O3` when the target buffer is not subsequently read. 
   * To prevent this failure, Vesper utilizes `crypto::secure_zero` with C11 `memset_s` (when available), `SecureZeroMemory` on Windows, and inline assembly memory barriers (`__asm__ __volatile__("" : : "r"(ptr) : "memory")`), guaranteeing physical overwriting with binary zeroes (`0x00`).
 * **Memory Page Locking (`mlock`)**: All volatile memory buffers allocated for transactions are locked in physical RAM via POSIX `mlock(2)` or Windows `VirtualLock` upon allocation, preventing kernel swap/zRAM daemons from paging sensitive data to secondary storage.
 
@@ -36,8 +36,8 @@ To counter this, `@vesper-core/ghost-ledger` leverages the React Native JSI (Jav
 
 To prevent memory leaks and infinite state retention during prolonged network outages, all volatile queues are strictly time-bound.
 
-* **Mechanism**: Every offline payload added to the `ghost-ledger` queue is bound by the BIA-calibrated Maximum Tolerable Period of Disruption: **`defaultTTL: 900_000` ms (15 minutes / 900 seconds)**.
-* **Telecom Calibration**: Empirically verified against cellular radio field data where 94.6% of signal outages last under 7 minutes, and the 99th percentile ($P_{99}$) is 13 minutes ($\le 15\text{ min}$).
+* **Mechanism**: Every offline payload added to the `ghost-ledger` queue is bound by the BIA-defined Maximum Tolerable Period of Disruption: **`defaultTTL: 900_000` ms (15 minutes / 900 seconds)**.
+* **Operational Rationale**: Configured as a bounded 15-minute containment envelope to bridge transient cellular fades and Wi-Fi/cellular handovers without permitting long-term in-memory accumulation.
 * **Behavior**: If the host device fails to regain connectivity within 900 seconds, the payload undergoes active zeroization and is securely evicted from the queue, preventing unauthorized data accumulation.
 
 ---

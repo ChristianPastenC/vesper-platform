@@ -1,35 +1,35 @@
-# Contextual Diagnosis, Causal Evaluation & Quantitative Problem Definition
+# Contextual Diagnosis, Causal Evaluation & Structural Problem Definition
 
 ## 1. Organizational and Operational Context
 
-The Vesper Core Platform operates within the architectural perimeter of mobile payment acquiring and financial technology (PayTech/Fintech) across Latin America. The technical infrastructure powers mobile Point-of-Sale (mPOS) terminals via native SDK libraries (`@vesper-core/ghost-ledger`) running on commercial Android and iOS devices.
+The Vesper Core Platform operates within the architectural perimeter of mobile payment acquiring and financial technology (PayTech/Fintech). The technical infrastructure powers mobile Point-of-Sale (mPOS) terminals via native SDK libraries (`@vesper-core/ghost-ledger`) running on commercial Android and iOS devices.
 
-Operational deployments face severe radio-frequency (RF) degradation across four strategic commercial verticals:
+Operational deployments face intermittent radio-frequency (RF) degradation across four representative commercial verticals:
 1. **Last-Mile Logistics & Distribution:** Field collections in urban peripheries, highway tunnels, and reinforced concrete basements with cellular carrier fading.
-2. **Mass Events & Sports Stadiums:** Transport-layer TLS packet loss exceeding 35% caused by severe RF spectrum saturation.
+2. **Mass Events & Sports Stadiums:** Severe RF spectrum saturation and transport-layer packet loss during peak attendance.
 3. **Line-Busting Mobile Retail:** Micro-outages occurring during active network handovers between enterprise Wi-Fi access points and cellular (4G/5G) towers.
-4. **Interurban & Public Transit:** High-speed travel through dead zones without terrestrial cell towers or repeater coverage.
+4. **Interurban & Public Transit:** Travel through coverage dead zones without terrestrial cell towers or repeater infrastructure.
 
-Under strict regulatory oversight from banking authorities (CNBV Circular Única de Bancos, Ley Fintech, and PCI-DSS v4.0), transaction processing involves Primary Account Numbers (PAN) and Sensitive Authentication Data (SAD: PIN blocks, EMV cryptograms), whose retention on secondary storage media is strictly prohibited.
+Under strict regulatory oversight from banking and data-protection authorities (CNBV Circular Única de Bancos, Ley Fintech, LFPDPPP, and PCI-DSS v4.0), transaction processing involves Primary Account Numbers (PAN) and Sensitive Authentication Data (SAD: PIN blocks, EMV cryptograms), whose retention on secondary storage media is strictly prohibited.
 
 ---
 
-## 2. Operational Benchmarking & State of Practice Diagnosis
+## 2. Qualitative Operational & Architectural Diagnosis
 
-To ground architectural decisions in verifiable industry baseline constraints without relying on proprietary telecommunications logs, this diagnosis synthesizes published empirical metrics on mobile network fading distributions (3GPP / ITU-T cellular outage distributions), payment gateway failure and shopping cart abandonment studies (Baymard Institute, Adyen, Stripe Terminal reports), and regulatory mandates:
+Because proprietary acquiring telemetry and controlled field-survey datasets are outside the scope of this repository, this diagnosis grounds architectural decisions in verifiable technical constraints, hardware/compiler physics, and regulatory mandates rather than unverified volume or percentage estimates:
 
-### 2.1. Consolidated Operational Indicators Matrix
+### 2.1. Consolidated Operational & Architectural Risk Matrix
 
-| ID | Variable / Indicator | Dimension | Baseline Industry Finding | Architectural Impact on Vesper |
+| ID | Risk / Constraint Dimension | Category | Diagnostic Finding | Architectural Impact on Vesper |
 | :--- | :--- | :--- | :--- | :--- |
-| **R1** | Transactional rejection rate due to network drops | Continuity | **18.4% to 23.8% drop rate** under degraded RF conditions (transit, logistics, mass events). | Justifies offline-first deferred ingestion engine. |
-| **R2** | Duration of temporary cellular dropouts | Telecom | **94.6% of outages last $< 7\text{ min}$**; $P_{99}$ is $13\text{ min}$ ($\le 15\text{ min}$ MTPD). | Establishes the 900s ($15\text{ min}$) volatile containment window. |
-| **R3** | Incidence of duplicate charges upon reconnection | Integrity | **~4.7% transaction collisions** provoked by uncoordinated client retries. | Requires server-side atomic Redis idempotency locks. |
-| **R4** | Regulatory compliance regarding local Flash storage | Compliance | **Absolute prohibition** of post-authorization SAD storage (PCI-DSS v4.0 Req. 3.2, CNBV CUB). | Dictates strict Zero-Disk memory retention policy. |
-| **R5** | Time lost per failed transaction | Operations | **~78 seconds of checkout friction**, triggering merchant and customer churn. | Requires sub-100ms transparent local trapping. |
-| **R6** | Managed runtime memory limitations (React Native) | Architecture | Immutable JavaScript strings prevent in-place memory wiping. | Requires native C++20 JSI bridge outside GC. |
-| **R7** | Forensic objection to physical NAND Flash storage | Forensics & Audit | **Wear Leveling algorithms preserve stale blocks** upon SQLite deletion. | Mandates volatile DRAM with `mlock` page locking. |
-| **R8** | Requirement for duplicate-free deferred settlement | Backend Go | Asymmetric DPoP session tokens (RFC 9449) and atomic Redis locks. | Establishes `SET NX EX 900` idempotency middleware. |
+| **R1** | Transactional interruption during network drops | Continuity | Synchronous fail-closed clients abort in-flight payments when cellular/Wi-Fi sockets collapse under degraded RF conditions. | Justifies an offline-first deferred ingestion engine in volatile memory. |
+| **R2** | Bounded window for transient cellular dropouts | Telecom | Most urban micro-outages and Wi-Fi/cellular handovers are temporary rather than permanent outages, requiring a strictly time-bounded containment window. | Establishes the 900 s (`15 min`) volatile containment window (`MTPD`). |
+| **R3** | Duplicate charges upon uncoordinated reconnection | Integrity | Blind client retries after ambiguous timeouts can cause duplicate settlement attempts unless deduplicated server-side. | Requires server-side atomic Redis idempotency locks (`SET NX EX 900`). |
+| **R4** | Regulatory compliance regarding local Flash storage | Compliance | **Absolute prohibition** of post-authorization SAD retention and unencrypted PAN storage (PCI-DSS v4.0 Req. 3.2/3.4, CNBV CUB). | Dictates a strict Zero-Disk memory retention policy. |
+| **R5** | Checkout friction and session eviction | Operations | Abrupt errors and forced re-authentication degrade point-of-sale flow and drive merchant and customer churn. | Requires sub-100 ms transparent local trapping (`RTO` target). |
+| **R6** | Managed runtime memory limitations (React Native) | Architecture | Immutable JavaScript strings and non-deterministic garbage collection prevent deterministic in-place memory wiping. | Requires a native C++20 JSI bridge outside the JS GC heap. |
+| **R7** | Forensic objection to physical NAND Flash storage | Forensics & Audit | NAND Flash Translation Layer (FTL) wear-leveling algorithms preserve stale physical blocks after SQLite deletion or `unlink`. | Mandates volatile DRAM with `mlock` / `VirtualLock` page locking. |
+| **R8** | Requirement for duplicate-free deferred settlement | Backend Go | Reconnections across untrusted networks require cryptographic sender binding and atomic deduplication. | Establishes asymmetric DPoP proofs (RFC 9449) and atomic Redis locks. |
 
 ---
 
@@ -40,7 +40,7 @@ graph LR
     subgraph Telecom [1. Network & Telecom]
         T1["RF Shadows in Basements & Tunnels"]
         T2["Wi-Fi / Cellular Handover Disconnects"]
-        T3["Rigid 5s Sync Timeouts"]
+        T3["Rigid Sync Timeouts"]
     end
 
     subgraph Mobile [2. Mobile Architecture]
@@ -52,16 +52,16 @@ graph LR
     subgraph Regulatory [3. Regulatory Boundaries]
         R1["PCI-DSS v4.0 Req. 3.2 (Zero SAD in Flash)"]
         R2["NAND Wear Leveling Remanence"]
-        R3["CNBV Sanctions (Up to 320,000 UMAs)"]
+        R3["CNBV / Ley Fintech / LFPDPPP Sanctions"]
     end
 
     subgraph Operations [4. Field Operations]
-        O1["Blind Retries Causing Double Charges"]
-        O2["78s Checkout Friction per Failure"]
+        O1["Blind Retries Risking Double Charges"]
+        O2["Checkout Friction on Socket Drop"]
         O3["Customer Abandonment at POS"]
     end
 
-    Problem["TRANSACTIONAL PARALYSIS<br>(18.4%-23.8% DROP RATE)<br>& INVIABILITY OF DISK STORAGE"]
+    Problem["TRANSACTIONAL PARALYSIS<br>& INVIABILITY OF DISK STORAGE"]
 
     Telecom --> Problem
     Mobile --> Problem
@@ -77,20 +77,20 @@ graph LR
 
 ---
 
-## 4. Quantitative Financial Impact Assessment
+## 4. Qualitative Business & Regulatory Risk Assessment
 
-For a representative mid-tier acquiring operation processing **150,000 daily transactions** with an average ticket of **\$450.00 MXN**, where 25% of operations occur under intermittent connectivity:
+Without empirical production telemetry from a specific acquirer, financial and operational exposure is evaluated qualitatively across three risk vectors:
 
-* **Direct Transactional Abandonment (TAR):** An average drop rate of 21.2% represents **7,950 aborted transactions per day** (\$3,577,500.00 MXN in uncollected daily gross transaction volume). At a standard 2.1% Merchant Discount Rate (MDR) fee, the payment facilitator incurs a permanent loss of **\$2.25 million MXN monthly** in net revenues.
-* **Dispute and Chargeback Overhead:** The 4.7% collision rate generates thousands of disputed transactions before regulatory bodies (CONDUSEF). With administrative arbitration costs between \$250 and \$450 MXN per dispute, double charges accelerate merchant attrition (*churn*).
-* **Regulatory Revocation Risk:** Persisting cardholder data on Flash storage risks immediate decertification under PCI-DSS and fines up to **320,000 UMAs (\$34.7 million MXN)** under Mexican Fintech Law and CNBV regulations.
+* **Direct Transactional Abandonment (TAR):** Aborting in-flight payments during temporary RF fades results in uncollected gross transaction volume, lost Merchant Discount Rate (MDR) fees, and merchant attrition (*churn*) in field verticals.
+* **Dispute and Chargeback Overhead:** Uncoordinated client reattempts after ambiguous network timeouts generate duplicate-charge disputes before consumer protection bodies (e.g., CONDUSEF), increasing manual reconciliation and arbitration overhead.
+* **Regulatory & Sanction Exposure:** Persisting cardholder data on Flash storage exposes payment facilitators to PCI-DSS decertification, CNBV supervisory sanctions under Ley Fintech / Circular Única de Bancos, and personal-data penalties under Mexican data-protection law (LFPDPPP).
 
 ---
 
 ## 5. Formal Problem Statement
 
 > **Core Problem Statement:**  
-> Operational paralysis and transactional abandonment affecting between 18.4% and 23.8% of mPOS transactions caused by wireless network instability in mobile field environments, compounded by regulatory prohibitions against secondary non-volatile persistence (Flash NAND/SQLite) under PCI-DSS v4.0 Req. 3.2, and by the inability of managed JavaScript runtimes to enforce deterministic cryptographic zeroization in RAM and atomic idempotency upon reconnection.
+> Operational paralysis and transactional abandonment in mobile Point-of-Sale (mPOS) field environments caused by wireless network instability, compounded by regulatory prohibitions against secondary non-volatile persistence (Flash NAND/SQLite) under PCI-DSS v4.0 Req. 3.2, and by the inability of managed JavaScript runtimes to enforce deterministic cryptographic zeroization in RAM and atomic idempotency upon reconnection.
 
 ---
 
@@ -98,7 +98,7 @@ For a representative mid-tier acquiring operation processing **150,000 daily tra
 
 | Diagnostic Cause | Operational Manifestation | Vesper Engineered Countermeasure |
 | :--- | :--- | :--- |
-| **Radio Intermittency** | TLS socket disconnects in commercial field routes ($P_{99} = 13\text{ min}$). | **Volatile Ring Buffer:** $\text{TTL} = 900\text{ s}$ ($\text{MTPD}$), $\text{RPO} = 0\text{ s}$, $\text{RTO} < 100\text{ ms}$. |
-| **Heap Memory Scraping** | Plaintext card data retained in managed JavaScript heap. | **Native C++20 Core (`ghost-ledger`):** `memset_s` active zeroization & `mlock` page locking. |
+| **Radio Intermittency** | TLS socket disconnects during commercial field routes. | **Volatile Ring Buffer:** $\text{TTL} = 900\text{ s}$ ($\text{MTPD}$), $\text{RPO} = 0\text{ s}$, $\text{RTO} < 100\text{ ms}$ (design targets). |
+| **Heap Memory Scraping** | Plaintext card data retained in managed JavaScript heap. | **Native C++20 Core (`ghost-ledger`):** `memset_s` active zeroization with compiler barriers & `mlock` page locking. |
 | **PCI-DSS Flash Prohibition** | Wear leveling leaves plaintext blocks upon SQLite file deletion. | **Hardware Enclave (StrongBox / Secure Enclave):** Ephemeral AES-256-GCM without secondary storage I/O. |
-| **Field Reattempt Collisions** | Manual retries causing 4.7% duplicate charges. | **Go Ingestion (`vesper-ingestion`):** Asymmetric DPoP (RFC 9449) and atomic Redis `SET NX EX 900` locks. |
+| **Field Reattempt Collisions** | Uncoordinated manual or client retries causing duplicate charges. | **Go Ingestion (`vesper-ingestion` / `demo-backend`):** Asymmetric DPoP (RFC 9449) and atomic Redis `SET NX EX 900` locks. |

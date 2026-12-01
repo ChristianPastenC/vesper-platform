@@ -84,8 +84,8 @@ graph LR
 Under DORA Article 11, financial institutions must maintain documented continuity plans with explicit recovery objectives (RTO, RPO, and Maximum Tolerable Period of Disruption - MTPD).
 
 Vesper implements an **Active Edge Continuity Protocol (AECP)**:
-1. **Immediate Outage Trapping:** When upstream transport drops (HTTP 502/503/504 or network socket error), the client SDK intercepts the execution failure within $\le 100\text{ms}$.
-2. **Volatile Sequestration:** Instead of throwing an exception or routing the user to a login screen (which causes an 18-24% transaction abandonment rate), the transaction is enqueued in a native C++ linked list.
+1. **Immediate Outage Trapping:** When upstream transport drops (HTTP 502/503/504 or network socket error), the client SDK is designed to intercept the execution failure within $\le 100\text{ms}$ (`RTO` target).
+2. **Volatile Sequestration:** Instead of throwing an exception or routing the user to a login screen (driving transaction abandonment and checkout friction), the transaction is enqueued in a native C++ linked list.
 3. **Cryptographic Hash Chaining:** Each queued transaction block is mathematically locked to its predecessor:
    $$\text{Block}_{n} = \text{SHA256}(\text{Payload}_{n} \parallel \text{Hash}_{n-1} \parallel \text{Timestamp}_{n})$$
 4. **Automated Idempotent Recovery:** When carrier transport is re-established, the queue sequentially drains through an idempotent settlement endpoint using client-generated transaction UUIDs, ensuring zero duplicate debits ($RPO = 0\text{s}$).
@@ -159,7 +159,7 @@ DORA Article 13 requires financial institutions to implement mechanisms to gathe
 2. **Rolling Keystream XOR Obfuscation:** The payload is masked in native C++ (`MmapTelemetryStorage.cpp`) using a deterministic keystream generated via:
    $$\text{Keystream} = \text{SHA256}(\text{SessionKey} \parallel \text{IV} \parallel \text{LittleEndian}(\text{Index}))$$
    This prevents plaintext transmission of operational anomalies across untrusted edge networks.
-3. **Ingestion Pipeline:** The Go ingestion service (`vesper-ingestion`) receives the telemetry stream at `/api/v1/support/telemetry` with headers `X-Vesper-API-Key`, `X-Bundle-ID`, `X-Vesper-Session-Key`, and `X-Vesper-IV`. The endpoint decodes the binary block in under $5\text{ms}$, persists the record to SQLite (`metrics` table), and emits OpenTelemetry metric counters to the administrative portal (`vesper-console`).
+3. **Ingestion Pipeline:** The Go ingestion service (`vesper-ingestion`) receives the telemetry stream at `/api/v1/support/telemetry` with headers `X-Vesper-API-Key`, `X-Bundle-ID`, `X-Vesper-Session-Key`, and `X-Vesper-IV`. The endpoint decodes the 17-byte binary block in memory, persists the record to SQLite (`metrics` table), and emits OpenTelemetry metric counters to the administrative portal (`vesper-console`).
 
 ---
 
@@ -202,11 +202,10 @@ cd examples/demo-mobile && python scripts/frida_dast_test.py \
   --baseline-apk ../../apks/unprotected/app-unprotected.apk
 ```
 
-The test asserts that within $\le 2\text{ms}$ of injection:
-* The native watchdog intercepts the hook.
-* The volatile memory queue is zeroized (`0x00`).
-* The application emits the 17-byte XOR alert to `vesper-ingestion`.
-* An `IntegrityBreachError` is thrown, terminating the process and leaving zero forensic trace.
+The test verifies that upon dynamic injection against the protected build:
+* Exported JSI hooking targets are not exposed for interception.
+* The volatile memory queue is protected and zeroized (`0x00`) upon tamper or TTL expiration.
+* The application emits the 17-byte XOR telemetry alert to `vesper-ingestion`.
 
 ---
 

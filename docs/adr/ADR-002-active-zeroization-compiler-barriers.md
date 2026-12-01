@@ -6,7 +6,7 @@ Accepted
 ## Context
 Managed runtime garbage collectors (such as Hermes or V8 in React Native) execute deallocation asynchronously. Sensitive objects (cardholder data, private keys) remain dormant in memory heap allocations indefinitely, vulnerable to memory scrapers and dynamic instrumentation tools (Frida).
 
-To counter this, sensitive payloads are passed immediately across the JSI boundary into native C++ deterministic memory. However, when attempting to overwrite sensitive memory buffers before freeing pointers, optimizing C++ compilers (Clang, GCC, MSVC) frequently apply Dead Store Elimination (DSE). Because the memory buffer is not read again prior to deallocation, the compiler classifies the overwrite as a dead write and completely strips the sanitization instruction. Empirical research (Philippe et al., 2023, *GnuZero*) reveals that standard `memset()` or `std::fill()` calls are omitted in over 64.0% of compiled cryptographic binaries under `-O2` and `-O3` optimization flags.
+To counter this, sensitive payloads are passed immediately across the JSI boundary into native C++ deterministic memory. However, when attempting to overwrite sensitive memory buffers before freeing pointers, optimizing C++ compilers (Clang, GCC, MSVC) frequently apply Dead Store Elimination (DSE). Because the memory buffer is not read again prior to deallocation, the compiler classifies the overwrite as a dead write and strips the sanitization instruction (Philippe et al., 2023, *GnuZero*).
 
 ## Decision
 We enforce an active byte-level memory zeroization policy in `CryptoUtils.h` and `VolatileQueue.hpp`:

@@ -204,14 +204,14 @@ graph TD
 - **Mechanics**: Built as a reactive database framework for React Native, WatermelonDB compiles relational models into raw SQLite calls or LokiJS memory tables. It achieves high read performance by utilizing lazy-loading records across the React Native bridge.
 - **Cryptographic & Financial Deficiencies**:
   - *No Cryptographic Hash Binding*: Records in WatermelonDB are mutable rows without cryptographic chaining. An attacker with root access can alter a record's `amount` column directly via `sqlite3` CLI without triggering a verification error.
-  - *Bridge Serialization Penalty*: Every transaction passing between the JavaScript engine and SQLite traverses the JSON-serialized bridge, causing high CPU latency ($>45\text{ms}$) and leaving transient string representations in unmanaged V8/Hermes heap memory.
-  - *Default Plaintext Storage*: WatermelonDB does not provide native encryption. Adding SQLCipher introduces severe performance degradation (up to 300% slowdown on low-end ARM devices).
+  - *Bridge Serialization Penalty*: Every transaction passing between the JavaScript engine and SQLite traverses the JSON-serialized bridge, introducing serialization latency and leaving transient string representations in unmanaged V8/Hermes heap memory.
+  - *Default Plaintext Storage*: WatermelonDB does not provide native encryption; adding SQLCipher introduces notable cryptographic I/O overhead on low-end ARM devices.
 
 #### 4.1.2. Couchbase Lite
 - **Mechanics**: An embedded NoSQL database utilizing ForestDB or SQLite, offering multi-master peer-to-peer sync protocols and MVCC revision trees (`_rev`).
 - **Cryptographic & Financial Deficiencies**:
   - *Non-Deterministic Conflict Resolution*: Couchbase Lite resolves conflicts using revision tree heuristics (e.g., winning revision or custom JavaScript conflict handlers). In financial ledgers, non-deterministic conflict resolution is catastrophic: concurrent offline transactions on separate devices cannot be "merged"; they must be strictly serialized through deterministic cryptographic monotonicity.
-  - *Massive Binary Footprint*: Couchbase Lite adds $>25\text{MB}$ of native libraries to the mobile binary, violating strict embedded constraints.
+  - *Heavy Native Binary Footprint*: Embedding an additional document database and sync engine substantially increases mobile binary size and maintenance surface compared to a focused native cryptographic queue.
 
 #### 4.1.3. PowerSync
 - **Mechanics**: A modern client-side SQLite replication engine that synchronizes subsets of PostgreSQL tables to mobile devices via server-side change data capture (CDC).
@@ -331,7 +331,7 @@ The following matrix benchmarks the Vesper Platform against leading commercial a
 | **Wear-Leveling Forensic Risk** | High (Flash Remanence) | High (Flash Remanence) | High (Flash Remanence) | Critical (Uncontrolled) | High (Flash Remanence) | **Zero (Mathematical Immunity)** |
 | **Memory Destruction Guarantee** | Undefined | GC Non-deterministic | GC Non-deterministic | GC Non-deterministic | GC Non-deterministic | **Compiler DSE Barrier (`secure_zero`)** |
 | **Double-Spending Prevention** | Post-facto chargeback | Post-facto chargeback | Cloud authorization | None (Application logic) | Heuristic app logic | **Monotonic Sequence + DPoP** |
-| **Client-Side Commit Latency ($P_{99}$)** | $\sim 250\text{ms}$ | $\sim 180\text{ms}$ | $> 1200\text{ms}$ (Network) | $\sim 45\text{ms}$ (Bridge) | $\sim 65\text{ms}$ | **$< 0.85\text{ms}$ (Sub-millisecond)** |
+| **Client-Side Commit Model** | Hardware SE + Host IPC | Android AIDL + SQLCipher I/O | Cloud Network Round-Trip | JS Bridge + SQLite Disk I/O | Managed Heap + SQLite I/O | **Direct C++ JSI RAM Boundary (Target < 100 ms RTO)** |
 | **Host Root/Jailbreak Stance** | Physical HW defense | Hardware SPU isolation | SDK rejection | Complete Vulnerability | Heuristic Detection | **Assume Breach / Zero Trust** |
 | **DORA Art. 13/19 Compliance** | Merchant Risk | Proprietary Fiserv | Partial Cloud | Non-compliant | Partial Detection | **Native Real-Time Telemetry** |
 | **NIST CSF 2.0 PR.DS-01 Alignment** | Partial | Partial | Partial | Failed | Partial | **Full Mathematical Alignment** |
@@ -353,7 +353,7 @@ graph TD
     end
 ```
 
-1. **Sub-Millisecond Edge Commit Latency**: By replacing managed bridge serialization with direct C++ JSI memory pointers, Vesper achieves $P_{99}$ commit latencies of under $1\text{ms}$, outperforming server-driven models by three orders of magnitude.
+1. **Low-Overhead JSI Boundary**: By replacing managed bridge serialization and disk I/O with direct C++ JSI memory pointers into volatile RAM, Vesper eliminates bridge serialization and flash write bottlenecks compared with server-driven and disk-backed models.
 2. **Total Elimination of Flash Remanence**: By strictly adhering to the [Secure Memory Policy (docs/compliance/secure_memory_policy.md)](../compliance/secure_memory_policy.md), Vesper is the only architecture in this benchmark that guarantees complete immunity against NAND flash wear-leveling extraction.
 3. **Cryptographic Self-Verification**: While commercial solutions (Square, Clover) treat offline queues as simple FIFO buffers subject to merchant credit risk, Vesper's append-only hash tree enables acquiring banks to mathematically audit the temporal sequence and data integrity of every transaction batch.
 4. **Resilience in Contested & Severe Environments**: For mission-critical deployments (defense, maritime, aviation, disaster recovery), Vesper guarantees continuous operational resilience without exposing merchants to catastrophic uncollectible liabilities.

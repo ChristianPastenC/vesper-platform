@@ -44,7 +44,7 @@ To avoid the severe latency penalty and write amplification of erasing whole blo
 ### 2.3. Wear Leveling Algorithms
 NAND flash cells degrade after finite program/erase cycles (typically 1,000 to 3,000 cycles for TLC/QLC). FTL controllers execute wear-leveling algorithms (dynamic and static) to distribute write cycles evenly across all physical blocks:
 * **Stale Pages are Deferred:** Erasure of invalid blocks is delayed until background garbage collection runs during device idle states or when free blocks are exhausted.
-* **Over-Provisioning Reserves:** Mobile storage chips maintain 7% to 20% over-provisioned hidden physical capacity invisible to the operating system kernel.
+* **Over-Provisioning Reserves:** Mobile NAND flash controllers reserve hidden over-provisioned physical spare blocks invisible to the operating system kernel.
 
 ---
 

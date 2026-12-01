@@ -5,7 +5,7 @@
 
 ## 1. Executive Summary & Compliance Verdict
 
-* **Overall Technical Alignment:** 100% compliant with postgraduate academic, architectural, and regulatory specifications.
+* **Overall Technical Alignment:** Aligned with academic, architectural, and regulatory specifications within the verified CI/emulator scope (subject to the physical-hardware and load-test closure gaps documented in [Results Anticipation & Conclusions](../research/results_anticipation_conclusions.md)).
 * **Core Standards Satisfied:**
   * **PCI-DSS v4.0 (Req. 3.2 & 3.4):** Enforced via Zero-Disk in-memory architecture and volatile page locking (`mlock`).
   * **NIST SP 800-88 Rev. 1:** Satisfied through compiler-barrier active zeroization (`memset_s` + inline assembly memory barriers).
@@ -60,7 +60,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **AUD-01** | `CryptoUtils.h` | Critical | Susceptibility to Dead Store Elimination (DSE) under `-O2`/`-O3` optimization. | Integrated C11 `memset_s` and volatile inline assembly memory barrier. | **Resolved** |
 | **AUD-02** | `VolatileQueue.hpp` | High | Lack of physical memory locking allowed OS swap/zRAM leakage to flash disk. | Enforced `mlock` / `VirtualLock` page locking on volatile queue buffers. | **Resolved** |
-| **AUD-03** | `client.ts` | Medium | Legacy 60-second TTL conflicted with empirical 900-second MTPD calibration. | Updated default client and server containment TTL to exactly `900_000` ms (15 min). | **Resolved** |
+| **AUD-03** | `client.ts` | Medium | Legacy 60-second TTL conflicted with the 900-second (15 min) MTPD target window. | Updated default client and server containment TTL to exactly `900_000` ms (15 min). | **Resolved** |
 | **AUD-04** | `demo-backend` | High | In-memory sync.Map idempotency was non-distributable across horizontal nodes. | Implemented distributed Redis `SET NX EX 900` atomic lock with fallback. | **Resolved** |
 | **AUD-05** | `demo-mobile` | High | Soft fallback allowed software keystore if StrongBox was unavailable. | Enforced strict fail-closed hardware silicon check (`DeviceIntegrityGuard`). | **Resolved** |
 | **AUD-06** | `demo-backend` | Medium | Potential PAN/CVV leakage in structured debug logs. | Implemented regex-based cardholder data masking filter in request logger. | **Resolved** |

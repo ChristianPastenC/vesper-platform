@@ -5,16 +5,19 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 )
 
+const maxValidatedBodyBytes = 1 << 20 // 1 MiB
+
 // HashValidator intercepts requests, reads the body, and validates the payload's integrity
 // by comparing the recalculated HMAC-SHA256 against the X-Vesper-Hash header.
 func HashValidator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if os.Getenv("DEV_HASH_BYPASS") == "true" {
+		if os.Getenv("BUILD_ENV") != "production" && os.Getenv("DEV_HASH_BYPASS") == "true" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -37,8 +40,14 @@ func HashValidator(next http.Handler) http.Handler {
 			return
 		}
 
+		r.Body = http.MaxBytesReader(w, r.Body, maxValidatedBodyBytes)
 		bodyBytes, err := io.ReadAll(r.Body)
 		if err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				http.Error(w, "Payload Too Large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "Internal Server Error: Unable to read request body", http.StatusInternalServerError)
 			return
 		}

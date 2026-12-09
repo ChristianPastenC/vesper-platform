@@ -60,6 +60,58 @@ func generateTestDPoP(method, path string, driftSeconds int64) (string, error) {
 	return signingInput + "." + sigB64, nil
 }
 
+func TestDPoPHardening(t *testing.T) {
+	validator := middleware.NewDPoPValidator()
+	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := validator.Middleware(nextHandler)
+
+	t.Run("htu suffix spoofing rejected", func(t *testing.T) {
+		t.Setenv("DEV_DPOP_BYPASS", "false")
+		proof, _ := generateTestDPoP(http.MethodGet, "/evil/api/test", 0)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/test", nil)
+		req.Header.Set("DPoP", proof)
+		w := httptest.NewRecorder()
+
+		handler.ServeHTTP(w, req)
+
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 for htu path mismatch, got %d", w.Code)
+		}
+	})
+
+	t.Run("htu host mismatch rejected", func(t *testing.T) {
+		t.Setenv("DEV_DPOP_BYPASS", "false")
+		proof, _ := generateTestDPoP(http.MethodGet, "https://evil.example.com/api/test", 0)
+
+		req := httptest.NewRequest(http.MethodGet, "https://api.vesper.local/api/test", nil)
+		req.Header.Set("DPoP", proof)
+		w := httptest.NewRecorder()
+
+		handler.ServeHTTP(w, req)
+
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 for htu host mismatch, got %d", w.Code)
+		}
+	})
+
+	t.Run("production blocks DEV_DPOP_BYPASS", func(t *testing.T) {
+		t.Setenv("BUILD_ENV", "production")
+		t.Setenv("DEV_DPOP_BYPASS", "true")
+
+		req := httptest.NewRequest(http.MethodGet, "/api/test", nil)
+		w := httptest.NewRecorder()
+
+		handler.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 when BUILD_ENV=production blocks bypass, got %d", w.Code)
+		}
+	})
+}
+
 func TestDPoPValidator(t *testing.T) {
 	t.Setenv("DEV_DPOP_BYPASS", "false")
 	validator := middleware.NewDPoPValidator()

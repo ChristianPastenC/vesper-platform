@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -86,8 +87,15 @@ func (h *TelemetryHandler) Ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	const maxTelemetryBodyBytes = 1 << 20 // 1 MiB
+	r.Body = http.MaxBytesReader(w, r.Body, maxTelemetryBodyBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			http.Error(w, "Payload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		h.logger.Error("Failed to read telemetry body", "error", err)
 		http.Error(w, "Failed to read body", http.StatusBadRequest)
 		return

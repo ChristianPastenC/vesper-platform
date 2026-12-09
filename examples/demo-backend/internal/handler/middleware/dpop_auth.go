@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -82,7 +83,7 @@ func (d *DPoPValidator) Middleware(next http.Handler) http.Handler {
 		// Provide next server challenge nonce in response header (RFC 9449 Section 8)
 		w.Header().Set("DPoP-Nonce", generateServerNonce())
 
-		if os.Getenv("DEV_DPOP_BYPASS") == "true" {
+		if os.Getenv("BUILD_ENV") != "production" && os.Getenv("DEV_DPOP_BYPASS") == "true" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -178,8 +179,9 @@ func (d *DPoPValidator) Middleware(next http.Handler) http.Handler {
 		}
 
 		reqURI := r.URL.Path
-		if !strings.HasSuffix(claims.Htu, reqURI) {
-			writeErrorJSON(w, http.StatusUnauthorized, "invalid_dpop_claims", fmt.Sprintf("DPoP HTTP URI mismatch (expected suffix %s, got %s)", reqURI, claims.Htu))
+		parsedHtu, err := url.Parse(claims.Htu)
+		if err != nil || parsedHtu.Path != reqURI || (parsedHtu.Host != "" && r.Host != "" && !strings.EqualFold(parsedHtu.Host, r.Host)) {
+			writeErrorJSON(w, http.StatusUnauthorized, "invalid_dpop_claims", fmt.Sprintf("DPoP HTTP URI mismatch (expected %s, got %s)", reqURI, claims.Htu))
 			return
 		}
 

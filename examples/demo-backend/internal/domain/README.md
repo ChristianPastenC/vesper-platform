@@ -1,5 +1,7 @@
 # Domain Layer (`internal/domain`)
 
+**Author:** [ChristianPastenC](https://github.com/ChristianPastenC)
+
 The innermost layer of the application.
 
 ## Purpose

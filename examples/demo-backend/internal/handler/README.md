@@ -1,5 +1,7 @@
 # Handler Layer (`internal/handler`)
 
+**Author:** [ChristianPastenC](https://github.com/ChristianPastenC)
+
 The transport and presentation layer of the API.
 
 ## Purpose
@@ -29,7 +31,7 @@ Contains all REST route handlers and the central router.
 </details>
 
 ### `middleware/`
-Contains the Zero-Trust security interceptors.
+Contains HTTP middleware for authentication, request validation, CORS, idempotency, logging, and rate limiting.
 
 <details>
 <summary><strong>View Middlewares</strong></summary>
@@ -39,8 +41,8 @@ Contains the Zero-Trust security interceptors.
 | **`cors.go`** | Global CORS configuration allowing specific security headers. |
 | **`dpop_auth.go`** | Validates ECDSA DPoP signatures to prevent token theft. |
 | **`hash_validator.go`** | Validates the `X-Vesper-Hash` header using HMAC-SHA256 to ensure payload integrity. |
-| **`idempotency.go`** | Prevents replay attacks and duplicate processing by caching recent transaction states. |
+| **`idempotency.go`** | Deduplicates matching checkout requests in a process-local memory store when the idempotency header and ledger hash are present. |
 | **`jwt_auth.go`** | Validates JWT structure, claims, and expiration. |
-| **`rate_limiter.go`** | Enforces strict traffic and burst limits on public and protected routes to prevent DDoS attacks. |
+| **`rate_limiter.go`** | Applies per-IP request-rate and burst limits to selected routes. It is not a general DDoS mitigation control. |
 
 </details>

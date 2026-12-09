@@ -53,6 +53,14 @@ The demo mobile app sends signed requests to the sample backend. Ghost Ledger al
 
 ## Run locally
 
+With Docker Compose (recommended for evaluation):
+
+```sh
+docker compose up --build
+```
+
+Or manually in separate terminals:
+
 ```sh
 make dev-ingestion
 make dev-backend

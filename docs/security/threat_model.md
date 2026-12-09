@@ -1,63 +1,27 @@
-# Threat Modeling & Security Architecture Specification
+# Security overview
 
-## 1. System Perimeters & Trust Boundaries
+**Author:** [ChristianPastenC](https://github.com/ChristianPastenC)
 
-```text
-+---------------------------------------------------------------------------------------+
-| EDGE CLIENT PERIMETER (Untrusted Physical Environment)                                |
-|                                                                                       |
-|  [ React Native UI / JS Realm ]                                                       |
-|         |                                                                             |
-|  ======================= TRUST BOUNDARY 1: JSI Native Boundary =====================  |
-|         |                                                                             |
-|  [ Native C++ Enclave (VolatileQueue) ]                                               |
-|  - DRAM Locked via mlock(2)                                                           |
-|  - Active Zeroization Watchdog                                                        |
-|  - Ephemeral Keypair (Hardware StrongBox / Secure Enclave)                            |
-+---------------------------------------------------------------------------------------+
-                                          |
-  ======================= TRUST BOUNDARY 2: Public Network Transport =================  |
-                                          |
-  [ HTTP/TLS + DPoP (RFC 9449) Proof + X-Vesper-Hash Payload Integrity ]                |
-                                          |
-+---------------------------------------------------------------------------------------+
-| BACKEND CLOUD PERIMETER (Hardened Infrastructure)                                     |
-|                                                                                       |
-|  [ Ingestion API Gateway / Reverse Proxy ]                                            |
-|         |                                                                             |
-|  ======================= TRUST BOUNDARY 3: Internal Microservice Bus =================  |
-|         |                                                                             |
-|  [ Ingestion Core (Go) ] <======> [ Redis Idempotency Cluster (SET NX EX 900) ]       |
-|         |                                                                             |
-|  [ SQLite Metrics Storage / OpenTelemetry Forwarder ]                                 |
-+---------------------------------------------------------------------------------------+
-```
+This document records the main security boundaries of the Vesper sample platform. It is an engineering aid, not a penetration-test report or compliance assessment.
 
-## 2. STRIDE Threat Categorization and Defenses
+## Components and trust boundaries
 
-1. **Spoofing (S):**
-   * *Threat:* An attacker intercepts network requests and attempts to replay them from an unauthorized client.
-   * *Mitigation:* Cryptographic DPoP (RFC 9449) proof-of-possession binding each HTTP request to an ephemeral ECDSA private key held exclusively in the native enclave.
-2. **Tampering (T):**
-   * *Threat:* Dynamic instrumentation (Frida, Xposed) alters memory addresses in the mobile application to bypass security checks.
-   * *Mitigation:* Continuous integrity watchdog monitoring hash chains and triggering immediate memory zeroization (`IntegrityBreachError`) and an encrypted 17-byte anomaly emission.
-3. **Repudiation (R):**
-   * *Threat:* A network interruption occurs during settlement, leading a merchant to claim a transaction never processed, causing a double-charge reattempt.
-   * *Mitigation:* Atomic distributed idempotency in Redis (`SET NX EX 900`) combined with deterministic SHA-256 block hash chaining.
-4. **Information Disclosure (I):**
-   * *Threat:* Sensitive Authentication Data (SAD) remains in flash storage or DRAM, recoverable via physical extraction.
-   * *Mitigation:* Zero-Disk Footprint (no secondary storage) and compiler-barrier Active Zeroization (`memset_s` + inline assembly barrier).
-5. **Denial of Service (D):**
-   * *Threat:* Intermittent cellular dropouts or third-party IdP failures block application execution.
-   * *Mitigation:* Transient memory containment in volatile RAM with a deterministic 900-second TTL (MTPD).
-6. **Elevation of Privilege (E):**
-   * *Threat:* Execution in rooted/jailbroken devices attempting to access hardware keystore boundaries.
-   * *Mitigation:* Strict fail-closed `DeviceIntegrityGuard` enforcing hardware-backed Keymaster/StrongBox.
+- **Mobile app:** React Native code runs in a managed JavaScript runtime.
+- **Ghost Ledger SDK:** Native C++ code maintains an in-memory queue for pending requests. The SDK also provides request-signing and integrity features.
+- **Network:** Requests pass over networks outside the application's control.
+- **Backend services:** `demo-backend` verifies sample application requests. `vesper-ingestion` receives telemetry and stores service data.
 
-## 3. Out-of-Scope Security Boundaries
+## Threats and controls
 
-To maintain rigor, the following threat vectors are formally declared outside the architectural boundary of this platform:
-* **Silicon-Level Physical Decapping:** Physical attacks on semiconductor dies using focused ion beams (FIB) or electron microscopy to read hardware-level flash charges or keystore registers.
-* **Compromised Baseband Operating System:** Vulnerabilities residing within the proprietary cellular baseband processor firmware below the operating system kernel.
-* **Malicious Operating System Kernel:** Kernel-level rootkits or compromised kernel builds that subvert POSIX `mlock` system calls or intercept virtual memory mapping at the MMU level.
-* **Cloud Infrastructure Physical Intrusion:** Physical access to cloud server hardware hosting the Redis cluster or Ingestion APIs.
+| Threat | Relevant controls | Limitations |
+| --- | --- | --- |
+| A request is changed or replayed in transit. | The SDK supports DPoP request proofs; the Bruno sample requests and backend include payload-HMAC handling. | Deployment configuration and key management must be reviewed. The demo backend's DPoP checks are not a complete OAuth authorization server, and these controls do not establish that a payment was authorized by a real acquirer. |
+| A retry is processed more than once. | The demo backend has idempotency middleware. | Its current store is process-local memory; there is no configured shared-store implementation. Idempotency does not guarantee exactly-once processing across every failure. |
+| A pending request is exposed or modified in the client. | The native queue computes a SHA-256 chain and clears native queue buffers when removed. | This does not erase every copy in JavaScript, networking layers, crash reports, or the operating system. |
+| The app process exits while a request is pending. | The queue is volatile and does not restore pending entries after restart. | The request outcome may be unknown. Reconcile with the backend before retrying. |
+| The device or operating system is compromised. | The demo app includes device-integrity checks and the CI workflow exercises selected instrumentation cases. | A compromised kernel, rooted device, physical access, or new instrumentation technique can bypass client-side checks. These are not a substitute for server-side validation. |
+| Telemetry is observed or forged. | The client emits compact telemetry and the ingestion service validates its request format and API key. | XOR masking is obfuscation, not encryption or authentication. Do not treat client telemetry as trusted evidence. |
+
+## Out of scope
+
+The project does not provide payment processing, acquirer authorization, production key provisioning, a managed incident-response service, or a certification against PCI DSS, DORA, or other regulatory standards.

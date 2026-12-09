@@ -49,7 +49,7 @@ struct TransactionBlock {
 
 class VolatileQueue {
 public:
-    VolatileQueue() : is_locked_(false), is_integrity_compromised_(false) {}
+    VolatileQueue() : is_locked_(false), is_integrity_compromised_(false), memory_lock_failures_(0) {}
     ~VolatileQueue() { clearQueue(); }
 
     void enqueue(const std::string& id, const std::vector<uint8_t>& serializedRequest, double ttl) {
@@ -70,7 +70,9 @@ public:
         // Enforce physical RAM page locking (mlock / VirtualLock) to comply with PCI-DSS v4.0 Req. 3.2
         // preventing the kernel from paging sensitive cardholder payloads into flash NAND swap / zRAM
         if (!block.payload.empty()) {
-            lock_memory_pages(block.payload.data(), block.payload.size());
+            if (!lock_memory_pages(block.payload.data(), block.payload.size())) {
+                ++memory_lock_failures_;
+            }
         }
 
         queue_.push_back(block);
@@ -131,6 +133,11 @@ public:
             expectedPrevHash = block.currentHash;
         }
         return true;
+    }
+
+    size_t getMemoryLockFailures() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return memory_lock_failures_;
     }
 
     std::vector<std::string> getQueueIds() {
@@ -235,9 +242,10 @@ private:
 
     std::vector<TransactionBlock> queue_;
     std::unordered_map<std::string, size_t> id_to_index_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     bool is_locked_;
     bool is_integrity_compromised_;
+    size_t memory_lock_failures_;
 };
 
 } // namespace vesper::ghost

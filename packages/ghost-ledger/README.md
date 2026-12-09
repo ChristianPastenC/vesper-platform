@@ -140,7 +140,7 @@ const client = GhostClientCore.getInstance({
 The security architecture of the library is built upon 5 fundamental implementation pillars:
 
 1. **Volatile RAM Ledger (C++20 Engine Core):** 
-   During connectivity failures or transient server responses (such as HTTP 503/504), outgoing requests are serialized to binary format (`Uint8Array`) and enqueued in a native C++20 static ledger (`GhostSecureCore`) locked in physical RAM via `mlock` / `VirtualLock` to prevent NAND flash swap paging. Each block is cryptographically linked to its predecessor using chained SHA-256 hashes.
+   During connectivity failures or transient server responses (such as HTTP 503/504), outgoing requests are serialized to binary format (`Uint8Array`) and enqueued in a native C++20 static ledger (`GhostSecureCore`) locked in physical RAM via `mlock` / `VirtualLock` to prevent NAND flash swap paging (with best-effort lock failure tracking via `getMemoryLockFailures()` added in `v0.1.1`). Each block is cryptographically linked to its predecessor using chained SHA-256 hashes.
 
 2. **Deterministic Zeroization (Active Memory Erasure):** 
    To prevent credentials or sensitive payloads from lingering in memory, the C++20 core enforces active zeroization using C11 `memset_s`, `SecureZeroMemory`, or `explicit_bzero` reinforced with compiler Dead Store Elimination (DSE) barriers immediately after dispatch or upon MTPD TTL (900s default) expiration.

@@ -4,6 +4,7 @@
 #include <vector>
 #include <thread>
 #include <chrono>
+#include <iostream>
 
 namespace vesper::ghost::test {
 
@@ -122,6 +123,33 @@ TEST_F(VolatileQueueTest, TelemetryEngineRecordsEvents) {
         }
     }
     EXPECT_TRUE(foundZeroize);
+}
+
+TEST_F(VolatileQueueTest, MicrobenchmarkNanosecondLatency) {
+    constexpr int kIterations = 250;
+    std::vector<uint8_t> payload(512, 0xAB);
+
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < kIterations; ++i) {
+        queue.enqueue("bench_" + std::to_string(i), payload, 900000.0);
+    }
+    auto t1 = std::chrono::steady_clock::now();
+    EXPECT_TRUE(queue.verifyIntegrity());
+    auto t2 = std::chrono::steady_clock::now();
+    queue.clearQueue();
+    auto t3 = std::chrono::steady_clock::now();
+
+    auto enqueue_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
+    auto verify_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
+    auto clear_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count();
+
+    std::cout << "[BENCH] enqueue(" << kIterations << "x512B): "
+              << (enqueue_ns / kIterations) << " ns/op, verifyIntegrity: "
+              << verify_ns << " ns, clearQueue+zeroize: "
+              << clear_ns << " ns" << std::endl;
+
+    EXPECT_GT(enqueue_ns, 0);
+    EXPECT_GT(verify_ns, 0);
 }
 
 } // namespace vesper::ghost::test
